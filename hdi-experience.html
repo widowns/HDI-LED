@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>HDI LED Experience</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;600&display=swap" rel="stylesheet">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+
+    <style>
+        /* ================= CSS STYLES ================= */
+        :root {
+            --bg-color: #050505;
+            --text-primary: #ffffff;
+            --text-secondary: #888888;
+            --accent-green: #00ff44;
+            --font-main: 'Manrope', sans-serif;
+            
+            --light-color: 255, 241, 224;
+            --light-intensity: 0.8;
+            --sidebar-width: 300px;
+            
+            --beam-width-main: 150px;
+            --beam-width-sim: 40px;
+            
+            --transition-tactile: 0.15s ease-out;
+        }
+
+        body { margin: 0; background: var(--bg-color); color: var(--text-primary); font-family: var(--font-main); overflow-x: hidden; }
+
+        /* === FIXTURE === */
+        .fixture-container { position: fixed; top: 0; left: 0; width: 100%; height: 100px; z-index: 200; pointer-events: none; transform: translateY(-100%); }
+        .steel-tube { position: relative; width: 100%; height: 48px; background: linear-gradient(to bottom, #2a2a2a 0%, #666 30%, #dcdcdc 45%, #888 55%, #1a1a1a 100%); box-shadow: 0 10px 30px rgba(0,0,0,0.8); z-index: 10; }
+        .specular-highlight { position: absolute; bottom: 0; left: 0; width: 100%; height: 15px; background: rgba(255,255,255,0.5); filter: blur(4px); opacity: 0; transition: opacity 0.5s; }
+        .bracket { position: absolute; top: -20px; width: 24px; height: 80px; background: linear-gradient(90deg, #111, #444, #111); z-index: 9; }
+        .left { left: calc(var(--sidebar-width) + 10%); } .right { right: 15%; }
+
+        /* UPDATED LINEAR STRIP: High Z-Index and Thinner */
+        #linearStrip { 
+            position: absolute; top: 48px; width: 100%; 
+            height: 2px; /* Thinner */
+            background: rgb(var(--light-color)); 
+            opacity: 0; transition: opacity 0.5s; 
+            z-index: 12; /* Sits ON TOP of brackets (9) and Tube (10) */
+        }
+
+        #linearCone { position: absolute; top: 50px; left: 0; width: 100%; height: 0vh; background: linear-gradient(to bottom, rgba(var(--light-color), calc(var(--light-intensity) * 0.4)) 0%, rgba(var(--light-color), calc(var(--light-intensity) * 0.05)) 30%, transparent 90%); transition: height 2.5s, opacity 0.5s; z-index: 5; }
+        #linearStrip.active { opacity: 1 !important; box-shadow: 0 0 15px 2px rgb(var(--light-color)) !important; background: #fff !important; }
+        #linearCone.active { height: 150vh !important; }
+
+        .puck-group { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
+        .puck-group.active { opacity: 1; }
+        .puck-light { position: absolute; top: 48px; transform: translateX(-50%); width: 8px; height: 4px; background: rgb(var(--light-color)); border-radius: 50%; box-shadow: 0 0 8px rgb(var(--light-color)); }
+        .puck-beam {
+            position: absolute; top: 50px; transform: translateX(-50%);
+            width: var(--beam-width-main); height: 0vh; 
+            background: radial-gradient(ellipse at top, rgba(var(--light-color), 0.9) 0%, rgba(var(--light-color), 0.3) 50%, transparent 80%);
+            clip-path: polygon(50% 0, 0% 100%, 100% 100%); filter: blur(12px);
+            transition: height 0.6s ease, width 0.3s ease; z-index: 5;
+            opacity: var(--light-intensity);
+        }
+        .puck-beam.active { height: 130vh; }
+
+        /* === COMPACT SIDEBAR === */
+        .controls-sidebar { 
+            width: var(--sidebar-width); 
+            background: rgba(15, 15, 15, 0.9); 
+            backdrop-filter: blur(20px) saturate(130%); 
+            border-right: 1px solid rgba(255,255,255,0.08); 
+            padding: 100px 20px 20px; 
+            box-sizing: border-box; 
+            display: flex; flex-direction: column; 
+            z-index: 150; position: fixed; 
+            left: 0; top: 0; bottom: 0; 
+            overflow-y: auto; 
+        }
+
+        .glass-panel { min-height: 100%; display: flex; flex-direction: column; gap: 25px; }
+
+        .top-controls { 
+            display: flex; 
+            flex-direction: row; 
+            gap: 10px; 
+            margin-bottom: 0;
+            align-items: stretch;
+        }
+
+        .power-module { flex: 0 0 auto; }
+        .power-toggle { 
+            width: 44px; height: 44px; /* Fixed Square */
+            border-radius: 2px; 
+            border: 1px solid #333; 
+            background: #141414; 
+            cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all var(--transition-tactile); 
+        }
+        .power-icon { width: 20px; height: 20px; display: block; pointer-events: none; color: #555; transition: color 0.2s; }
+        .power-module.on .power-toggle { background: #1a1a1a; border-color: rgba(var(--light-color), 0.5); }
+        .power-module.on .power-icon { color: rgb(var(--light-color)); filter: drop-shadow(0 0 6px rgba(var(--light-color),0.7)); }
+
+        .mode-switch-container { flex: 1; display: flex; background: #000; border-radius: 2px; padding: 2px; border: 1px solid #333; gap: 2px; }
+        .mode-btn { 
+            flex: 1; background: transparent; border: none; color: #666; 
+            padding: 0; 
+            font-family: var(--font-main); font-size: 0.7rem; 
+            font-weight: 600; cursor: pointer; border-radius: 1px; 
+            text-transform: uppercase; letter-spacing: 1px;
+            transition: all 0.2s; 
+        }
+        .mode-btn:hover { color: #fff; background: #111; }
+        .mode-btn.active { background: #2a2a2a; color: #fff; }
+
+        .control-group { display: flex; flex-direction: column; gap: 8px; }
+        .readout-row { display: flex; justify-content: flex-end; margin-bottom: -8px; }
+        .readout { color: #fff; font-family: monospace; font-size: 0.85rem; font-weight: bold; opacity: 0.8; }
+
+        .slider-track-wrapper { position: relative; height: 4px; border-radius: 0; width: 100%; background: #333; margin-top: 8px; }
+        .track-gradient { position: absolute; inset: 0; border-radius: 0; opacity: 0.8; pointer-events: none; }
+        .temp-gradient { background: linear-gradient(to right, #ff8c00, #ffffff, #89cff0); }
+        .int-gradient { background: linear-gradient(to right, #111, #ffffff); }
+        .beam-gradient { background: linear-gradient(to right, #333, #ffffff); }
+
+        input[type=range] { position: absolute; top: -13px; left: -12px; width: calc(100% + 24px); height: 30px; opacity: 0; cursor: pointer; margin: 0; z-index: 20; }
+        .slider-knob { position: absolute; top: -6px; width: 16px; height: 16px; border-radius: 2px; background: #fff; transform: translateX(-50%); z-index: 10; box-shadow: 0 0 5px rgba(0,0,0,0.8); transition: transform 0.1s; pointer-events: none; }
+        input[type=range]:active + .slider-knob { transform: translateX(-50%) scale(1.2); }
+        .range-labels { display: flex; justify-content: space-between; color: #444; font-size: 0.6rem; text-transform: uppercase; margin-top: 6px; }
+
+        #beamControlGroup { 
+            transition: opacity 0.3s ease, display 0.3s allow-discrete; 
+            display: none; opacity: 0; 
+            margin-top: 10px; padding-top: 15px; border-top: 1px solid #222; 
+        }
+
+        .mini-simulation { 
+            margin-top: auto; background: #000; 
+            height: 130px; 
+            border-radius: 2px; position: relative; overflow: hidden; border: 1px solid #333; flex-shrink: 0; 
+        }
+        .sim-wall { position: absolute; inset: 0; background: #151515; transition: background-color 0.1s; }
+        .sim-rail { position: absolute; top: 25px; left: 20px; right: 20px; height: 2px; background: #666; z-index: 10; }
+        .sim-label { position: absolute; bottom: 8px; width: 100%; text-align: center; font-size: 0.55rem; color: #444; text-transform: uppercase; letter-spacing: 2px; z-index: 20; pointer-events: none; }
+        .sim-wash { position: absolute; top: 27px; left: 20px; right: 20px; bottom: 0; background: linear-gradient(to bottom, rgba(255,255,255,0.8), transparent); opacity: 0; filter: blur(8px); transition: opacity 0.3s; }
+        .sim-puck-wrapper { position: absolute; inset: 0; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+        .sim-puck-wrapper.active { opacity: 1; }
+        .sim-puck-beam { 
+            position: absolute; top: 27px; transform: translateX(-50%); 
+            width: var(--beam-width-sim); height: 80px; 
+            background: radial-gradient(ellipse at top, rgba(var(--light-color), 0.9) 0%, transparent 70%);
+            filter: blur(6px); transition: width 0.3s; opacity: var(--light-intensity);
+        }
+        .hdi-logo-small { font-size: 0.65rem; color: #333; text-align: center; letter-spacing: 1px; margin-top: 10px; }
+
+        .content-scroll-area { margin-left: var(--sidebar-width); width: calc(100% - var(--sidebar-width)); padding: 0; box-sizing: border-box; }
+        .section-block { min-height: 100vh; display: flex; flex-direction: column; justify-content: flex-start; padding: 0 80px; box-sizing: border-box; border-bottom: 1px solid #111; position: relative; }
+        #linearSection { padding-top: 200px; margin-bottom: 30vh; border-bottom: none; }
+
+        .hero h1 { font-size: 5rem; margin: 0; line-height: 0.9; background: linear-gradient(to bottom right, #fff, #666); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .subtitle { font-size: 1.5rem; color: #666; margin-top: 1rem; font-weight: 300; letter-spacing: 1px; }
+        .showcase { margin-top: 60px; display: flex; gap: 40px; align-items: flex-start; }
+        .image-frame { flex: 1; height: 500px; border-radius: 2px; overflow: hidden; position: relative; }
+        .project-photo { width: 100%; height: 100%; object-fit: cover; }
+        .darkness-overlay { position: absolute; inset: 0; background: #000; opacity: 0.8; transition: opacity 1.5s ease; }
+        .reveal-item { opacity: 0; transform: translateY(40px); transition: 1s ease-out; filter: blur(10px); }
+        .reveal-item.visible { opacity: 1; transform: translateY(0); filter: blur(0); }
+
+        .specs-grid { width: 200px; display: flex; flex-direction: column; gap: 30px; flex-shrink: 0; }
+        .spec-item { border-top: 1px solid #333; padding-top: 10px; }
+        .spec-item h3 { margin: 0; font-size: 2rem; color: #fff; }
+        .spec-item span { color: #666; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 1px; }
+
+        @media (max-width: 900px) {
+            .app-layout { flex-direction: column; }
+            .controls-sidebar { width: 100%; height: auto; position: relative; padding: 120px 20px 40px; border-right: none; border-bottom: 1px solid #333; overflow-y: visible; }
+            .content-scroll-area { margin-left: 0; width: 100%; }
+            .section-block { padding: 60px 20px; height: auto; min-height: 100vh; justify-content: center; }
+            #linearSection { margin-bottom: 100px; padding-top: 60px; }
+            .showcase { flex-direction: column; }
+            .specs-grid { width: 100%; flex-direction: row; justify-content: space-between; }
+            .hero h1 { font-size: 3.5rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="fixture-container">
+        <div class="bracket left"></div>
+        <div class="bracket right"></div>
+        <div class="steel-tube">
+            <div class="specular-highlight"></div>
+        </div>
+        
+        <div class="led-strip" id="linearStrip"></div>
+        <div class="light-cone" id="linearCone"></div>
+
+        <div class="puck-group" id="puckGroup">
+            <div class="puck-light" style="left: 20%"></div>
+            <div class="puck-light" style="left: 50%"></div>
+            <div class="puck-light" style="left: 80%"></div>
+            
+            <div class="puck-beam" style="left: 20%"></div>
+            <div class="puck-beam" style="left: 50%"></div>
+            <div class="puck-beam" style="left: 80%"></div>
+        </div>
+    </div>
+
+    <div class="app-layout">
+        
+        <aside class="controls-sidebar">
+            <div class="glass-panel">
+                
+                <div class="top-controls">
+                    <div class="power-module on" id="powerModule">
+                        <button class="power-toggle" id="powerToggle" type="button">
+                            <svg class="power-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                                <line x1="12" y1="2" x2="12" y2="12"></line>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="mode-switch-container">
+                        <button class="mode-btn active" id="btnLinear">Linear</button>
+                        <button class="mode-btn" id="btnPuck">Puck</button>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <div class="readout-row">
+                        <span id="temp-readout" class="readout">3000K</span>
+                    </div>
+                    <div class="slider-track-wrapper">
+                        <div class="track-gradient temp-gradient"></div>
+                        <div class="slider-knob" id="tempKnob"></div>
+                        <input type="range" min="2700" max="6000" value="3000" id="tempSlider">
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <div class="readout-row">
+                        <span id="int-readout" class="readout">80%</span>
+                    </div>
+                    <div class="slider-track-wrapper">
+                        <div class="track-gradient int-gradient"></div>
+                        <div class="slider-knob" id="intKnob"></div>
+                        <input type="range" min="0" max="100" value="80" id="intensitySlider">
+                    </div>
+                </div>
+
+                <div class="mini-simulation">
+                    <div class="sim-wall" id="previewWall"></div>
+                    <div class="sim-rail"></div>
+                    <div class="sim-wash" id="previewWash"></div>
+                    <div class="sim-puck-wrapper" id="simPuckWrapper">
+                        <div class="sim-puck-beam" style="left:30%"></div>
+                        <div class="sim-puck-beam" style="left:70%"></div>
+                    </div>
+                    <span class="sim-label">Live Preview</span>
+                </div>
+
+                <div class="control-group" id="beamControlGroup">
+                    <div class="readout-row">
+                        <span id="beam-readout" class="readout">30°</span>
+                    </div>
+                    <div class="slider-track-wrapper">
+                        <div class="track-gradient beam-gradient"></div>
+                        <div class="slider-knob" id="beamKnob"></div>
+                        <input type="range" min="10" max="90" value="30" step="5" id="beamSlider">
+                    </div>
+                    <div class="range-labels">
+                        <span>Spot</span>
+                        <span>Flood</span>
+                    </div>
+                </div>
+                
+                <div class="hdi-logo-small">HDI Stair Systems</div>
+            </div>
+        </aside>
+
+        <main class="content-scroll-area">
+            <section class="section-block" id="linearSection">
+                <div class="hero reveal-item">
+                    <h1>Precision.<br>Illumination.</h1>
+                    <p class="subtitle">Linear LED Railing Systems</p>
+                </div>
+                <div class="showcase reveal-item">
+                    <div class="image-frame">
+                        <img src="https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=2301&auto=format&fit=crop" class="project-photo">
+                        <div class="darkness-overlay" id="linearOverlay"></div>
+                    </div>
+                    <div class="specs-grid">
+                        <div class="spec-item"><h3>24V</h3><span>Low Voltage</span></div>
+                        <div class="spec-item"><h3>IP65</h3><span>Water Resistant</span></div>
+                        <div class="spec-item"><h3>90+</h3><span>CRI Accuracy</span></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section-block" id="puckSection">
+                <div class="hero reveal-item">
+                    <h1>Focused.<br>Accents.</h1>
+                    <p class="subtitle">Puck LED Beam Systems</p>
+                </div>
+                <div class="showcase reveal-item">
+                    <div class="image-frame">
+                        <img src="https://images.unsplash.com/photo-1565538810643-b5bdb714032a?q=80&w=1974&auto=format&fit=crop" class="project-photo">
+                        <div class="darkness-overlay" id="puckOverlay"></div>
+                    </div>
+                    <div class="specs-grid">
+                        <div class="spec-item"><h3>Spot</h3><span>High Intensity</span></div>
+                        <div class="spec-item"><h3>Retro</h3><span>Easy Install</span></div>
+                        <div class="spec-item"><h3>Custom</h3><span>Beam Control</span></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            gsap.registerPlugin(ScrollTrigger);
+            const root = document.documentElement;
+
+            // ================= DOM ELEMENTS =================
+            const fixture       = document.querySelector(".fixture-container");
+            const linearStrip   = document.getElementById("linearStrip");
+            const linearCone    = document.getElementById("linearCone");
+            const puckGroup     = document.getElementById("puckGroup");
+            const puckBeams     = document.querySelectorAll(".puck-beam");
+            const specular      = document.querySelector(".specular-highlight");
+
+            const btnLinear     = document.getElementById("btnLinear");
+            const btnPuck       = document.getElementById("btnPuck");
+            const powerModule   = document.getElementById("powerModule");
+            const powerToggle   = document.getElementById("powerToggle");
+
+            const tempSlider = document.getElementById("tempSlider");
+            const intSlider  = document.getElementById("intensitySlider");
+            const beamSlider = document.getElementById("beamSlider");
+
+            const tempKnob = document.getElementById("tempKnob");
+            const intKnob  = document.getElementById("intKnob");
+            const beamKnob = document.getElementById("beamKnob");
+
+            const tempReadout = document.getElementById("temp-readout");
+            const intReadout  = document.getElementById("int-readout");
+            const beamReadout = document.getElementById("beam-readout");
+
+            // Mini Sim
+            const previewWall    = document.getElementById("previewWall");
+            const simWash        = document.getElementById("previewWash");
+            const simPuckWrapper = document.getElementById("simPuckWrapper");
+            const simPuckBeams   = document.querySelectorAll(".sim-puck-beam");
+
+            // Overlays
+            const linearOverlay = document.getElementById("linearOverlay");
+            const puckOverlay   = document.getElementById("puckOverlay");
+
+            let powerState = "on";
+            let currentMode = "linear";
+            let rafId = null;
+
+            // ================= INITIAL ANIMATION =================
+            gsap.to(fixture, { y: 0, duration: 1.2, ease: "power3.out", delay: 0.25 });
+
+            // ================= LOGIC =================
+            function kelvinToRGB(kelvin) {
+                kelvin = Math.max(2700, Math.min(6500, kelvin));
+                const t = (kelvin - 2700) / (6500 - 2700);
+                const warm  = { r: 255, g: 224, b: 190 }; 
+                const cool  = { r: 255, g: 255, b: 255 };
+                const coolTint = 10;
+                const r = warm.r + (cool.r - warm.r) * t;
+                const g = warm.g + (cool.g - warm.g) * t;
+                const b = warm.b + ((cool.b + coolTint) - warm.b) * t;
+                return { r: Math.round(r), g: Math.round(g), b: Math.round(b) };
+            }
+
+            function applyMode(mode, force = false) {
+                if (!force && mode === currentMode) return;
+                currentMode = mode;
+                document.body.classList.remove("linear-mode", "puck-mode");
+                document.body.classList.add(`${mode}-mode`);
+
+                if (mode === "linear") {
+                    btnLinear.classList.add("active");
+                    btnPuck.classList.remove("active");
+                    if (powerState === "on") {
+                        linearStrip.classList.add("active");
+                        linearCone.classList.add("active");
+                    }
+                    puckGroup.classList.remove("active");
+                    puckBeams.forEach(b => {
+                        b.classList.remove("active");
+                        b.style.opacity = 0;
+                        b.style.height  = "0";
+                    });
+                    simPuckWrapper.classList.remove("active");
+                    beamControlOff();
+                } else {
+                    btnPuck.classList.add("active");
+                    btnLinear.classList.remove("active");
+                    linearStrip.classList.remove("active");
+                    linearCone.classList.remove("active");
+                    if (powerState === "on") {
+                        puckGroup.classList.add("active");
+                        setTimeout(() => {
+                            puckBeams.forEach(b => {
+                                b.classList.add("active");
+                                b.style.height = "130vh";
+                                b.style.opacity = 1;
+                            });
+                        }, 70);
+                    }
+                    simWash.style.opacity = "0";
+                    simPuckWrapper.classList.add("active");
+                    beamControlOn();
+                }
+                requestUpdate();
+            }
+
+            // Beam Control Visibility
+            const beamControlGroup = document.getElementById("beamControlGroup");
+            function beamControlOn() {
+                beamControlGroup.style.display = "block";
+                setTimeout(() => beamControlGroup.style.opacity = "1", 10);
+            }
+            function beamControlOff() {
+                beamControlGroup.style.opacity = "0";
+                setTimeout(() => beamControlGroup.style.display = "none", 300);
+            }
+
+            // Power Toggle
+            powerToggle.addEventListener("click", () => {
+                if (powerState === "on") {
+                    powerState = "off";
+                    powerModule.classList.remove("on");
+                    linearStrip.classList.remove("active");
+                    linearCone.classList.remove("active");
+                    puckBeams.forEach(b => { b.style.opacity = 0; b.style.height = "0"; });
+                } else {
+                    powerState = "on";
+                    powerModule.classList.add("on");
+                    applyMode(currentMode, true);
+                }
+                requestUpdate();
+            });
+
+            // Update Loop
+            function requestUpdate() {
+                if (!rafId) {
+                    rafId = requestAnimationFrame(updateLighting);
+                }
+            }
+
+            function updateLighting() {
+                const kelvin    = parseInt(tempSlider.value, 10);
+                const intensity = parseInt(intSlider.value, 10);
+                const beamAngle = parseInt(beamSlider.value, 10);
+
+                const { r, g, b } = kelvinToRGB(kelvin);
+                const rgb   = `${r},${g},${b}`;
+                const alpha = intensity / 100;
+
+                root.style.setProperty("--light-color", rgb);
+                root.style.setProperty("--light-intensity", alpha);
+
+                tempReadout.textContent  = `${kelvin}K`;
+                intReadout.textContent   = `${intensity}%`;
+                beamReadout.textContent  = `${beamAngle}°`;
+
+                // Knobs
+                tempKnob.style.left = `${((kelvin - 2700) / (6000 - 2700)) * 100}%`;
+                intKnob.style.left  = `${intensity}%`;
+                beamKnob.style.left = `${((beamAngle - 10) / (90 - 10)) * 100}%`;
+
+                // Beam Widths
+                const widthMain = 50 + ((beamAngle - 10) / 80) * 550;
+                root.style.setProperty("--beam-width-main", `${widthMain}px`);
+                const widthSim = 10 + ((beamAngle - 10) / 80) * 80;
+                root.style.setProperty("--beam-width-sim", `${widthSim}px`);
+
+                // Render
+                if (powerState === "on") {
+                    if (currentMode === "linear") {
+                        linearStrip.style.opacity = alpha;
+                        linearStrip.style.boxShadow = `0 0 ${14 * alpha}px rgba(${rgb},${alpha})`;
+                        linearCone.style.opacity = alpha;
+                    } else {
+                        // Force linear off in puck mode
+                        linearStrip.style.opacity = 0;
+                        
+                        puckBeams.forEach(b => {
+                            b.style.opacity = alpha;
+                            b.style.boxShadow = `0 0 ${30 * alpha}px rgba(${rgb},${alpha})`;
+                        });
+                    }
+                } else {
+                    linearStrip.style.opacity = 0;
+                    linearCone.style.opacity = 0;
+                    puckBeams.forEach(b => b.style.opacity = 0);
+                }
+
+                // Mini Sim
+                previewWall.style.backgroundColor = `rgba(${rgb}, ${alpha * 0.15})`;
+
+                if (currentMode === "linear") {
+                    simWash.style.background = `linear-gradient(to bottom, rgba(${rgb},1), transparent)`;
+                    simWash.style.opacity = alpha;
+                } else {
+                    simWash.style.opacity = 0;
+                }
+                
+                if (currentMode === "puck") {
+                     simPuckBeams.forEach(b => b.style.opacity = alpha);
+                }
+
+                rafId = null;
+            }
+
+            // ================= EVENT LISTENERS =================
+            tempSlider.addEventListener("input", requestUpdate);
+            intSlider.addEventListener("input", requestUpdate);
+            beamSlider.addEventListener("input", requestUpdate);
+
+            // Button Listeners
+            btnLinear.addEventListener('click', () => applyMode('linear', true));
+            btnPuck.addEventListener('click', () => applyMode('puck', true));
+
+            // Initialize
+            requestUpdate();
+            setTimeout(() => {
+                linearStrip.classList.add("active");
+                linearCone.classList.add("active");
+                specular.style.opacity = "1";
+                linearOverlay.style.opacity = "0"; 
+                document.querySelectorAll("#linearSection .reveal-item").forEach((el, i) => {
+                    setTimeout(() => el.classList.add("visible"), i * 200);
+                });
+            }, 1500);
+
+            // ================= SCROLL TRIGGERS =================
+            ScrollTrigger.create({
+                trigger: "#linearSection",
+                start: "top center",
+                onEnter: () => applyMode("linear"),
+                onEnterBack: () => applyMode("linear")
+            });
+
+            ScrollTrigger.create({
+                trigger: "#puckSection",
+                start: "top center",
+                onEnter: () => {
+                    applyMode("puck");
+                    puckOverlay.style.opacity = "0"; 
+                    document.querySelectorAll("#puckSection .reveal-item").forEach((el, i) => {
+                        setTimeout(() => el.classList.add("visible"), i * 200);
+                    });
+                },
+                onEnterBack: () => applyMode("puck"),
+                onLeaveBack: () => puckOverlay.style.opacity = "0.8"
+            });
+        });
+    </script>
+</body>
+</html>
